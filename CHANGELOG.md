@@ -5,6 +5,20 @@ Todos los cambios notables de este proyecto se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
+## [2.0.1] - 2026-12-23
+
+### Corregido
+
+- Una fila que se vuelve a montar —una lista que la reubica bajo otra key, la
+  copia que flota durante un arrastre— ya no repite su revelado.
+  `NeuronRevealMemory` cuenta sus copias montadas por dueño y sólo olvida las
+  claves al desmontarse la última: antes, el desmontaje de la copia vieja, que
+  llega al final del frame, borraba lo que la nueva acababa de usar.
+
+  **Alcance:** cualquier pantalla en la que una fila con memoria se remonta
+  mientras otra copia de su mismo dueño sigue viva deja de re-revelar. La API
+  pública no cambia.
+
 ## [2.0.0] - 2026-11-15
 
 ### Modificado

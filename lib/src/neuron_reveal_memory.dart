@@ -15,6 +15,11 @@ import 'package:neuron_hud/src/neuron_registry.dart';
 ///   viewport; cuando vuelve, este `State` es otro, el registro ya no tiene sus
 ///   claves y el elemento se revela de nuevo. Que es lo que se decidio que
 ///   tiene que pasar.
+/// - **Un remonte no la destruye del todo.** Cuando una lista reubica una fila
+///   bajo otra key, la copia nueva se monta en el build y la vieja recien se
+///   desmonta al final del frame. Por eso se olvida al desmontarse la **ultima**
+///   copia viva de un dueno, y no cualquiera: si no, el `dispose` de la vieja
+///   borraria las claves que la nueva acaba de usar.
 class NeuronRevealMemory extends StatefulWidget {
   /// Le da a una fila la memoria de lo que ya revelo.
   const new({required this.owner, required this.child, super.key});
@@ -29,7 +34,30 @@ class NeuronRevealMemory extends StatefulWidget {
   State<NeuronRevealMemory> createState() => _NeuronRevealMemoryState();
 }
 
+/// Cuantas copias de [NeuronRevealMemory] hay montadas por dueno.
+final _liveOwners = <String, int>{};
+
+void _retain(String owner) =>
+    _liveOwners[owner] = (_liveOwners[owner] ?? 0) + 1;
+
+/// Suelta una copia de [owner], y olvida sus claves si era la ultima.
+void _release(String owner) {
+  final remaining = (_liveOwners[owner] ?? 1) - 1;
+  if (remaining > 0) {
+    _liveOwners[owner] = remaining;
+    return;
+  }
+  _liveOwners.remove(owner);
+  forgetNeuronRevealed(owner);
+}
+
 class _NeuronRevealMemoryState extends State<NeuronRevealMemory> {
+  @override
+  void initState() {
+    super.initState();
+    _retain(widget.owner);
+  }
+
   @override
   void didUpdateWidget(NeuronRevealMemory oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -41,12 +69,15 @@ class _NeuronRevealMemoryState extends State<NeuronRevealMemory> {
     // una key que cambia remonta en vez de reusar. Se queda igual porque el dia
     // que una lista deje de keyear, el sintoma seria un juego que hereda la
     // memoria de otro, y eso no se ve mirando la app.
-    forgetNeuronRevealed(oldWidget.owner);
+    // Si otra copia del dueno viejo sigue montada, su memoria sigue siendo de
+    // alguien: se suelta una copia y no se olvida a ciegas.
+    _release(oldWidget.owner);
+    _retain(widget.owner);
   }
 
   @override
   void dispose() {
-    forgetNeuronRevealed(widget.owner);
+    _release(widget.owner);
     super.dispose();
   }
 
