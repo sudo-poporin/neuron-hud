@@ -15,6 +15,11 @@ import 'package:neuron_hud/src/neuron_registry.dart';
 ///   viewport; cuando vuelve, este `State` es otro, el registro ya no tiene sus
 ///   claves y el elemento se revela de nuevo. Que es lo que se decidio que
 ///   tiene que pasar.
+/// - **Un remonte no la destruye del todo.** Cuando una lista reubica una fila
+///   bajo otra key, la copia nueva se monta en el build y la vieja recien se
+///   desmonta al final del frame. Por eso se olvida al desmontarse la **ultima**
+///   copia viva de un dueno, y no cualquiera: si no, el `dispose` de la vieja
+///   borraria las claves que la nueva acaba de usar.
 class NeuronRevealMemory extends StatefulWidget {
   /// Le da a una fila la memoria de lo que ya revelo.
   const new({required this.owner, required this.child, super.key});
@@ -29,24 +34,55 @@ class NeuronRevealMemory extends StatefulWidget {
   State<NeuronRevealMemory> createState() => _NeuronRevealMemoryState();
 }
 
+/// Cuantas copias de [NeuronRevealMemory] hay montadas por dueno.
+final _liveOwners = <String, int>{};
+
+void _retain(String owner) =>
+    _liveOwners[owner] = (_liveOwners[owner] ?? 0) + 1;
+
+/// Suelta una copia de [owner], y olvida sus claves si al final del frame no
+/// queda ninguna.
+///
+/// Al final del frame y no en el acto: dos filas sin key que intercambian
+/// duenos sueltan uno antes de que el otro slot lo retome, y olvidar ahi se
+/// llevaria la memoria de un dueno que sigue montado.
+void _release(String owner) {
+  final remaining = (_liveOwners[owner] ?? 1) - 1;
+  if (remaining > 0) {
+    _liveOwners[owner] = remaining;
+    return;
+  }
+  _liveOwners.remove(owner);
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!_liveOwners.containsKey(owner)) forgetNeuronRevealed(owner);
+  });
+}
+
 class _NeuronRevealMemoryState extends State<NeuronRevealMemory> {
+  @override
+  void initState() {
+    super.initState();
+    _retain(widget.owner);
+  }
+
   @override
   void didUpdateWidget(NeuronRevealMemory oldWidget) {
     super.didUpdateWidget(oldWidget);
 
     if (oldWidget.owner == widget.owner) return;
 
-    // El `Element` se reuso para otra fila, asi que lo que recordaba ya no es de
-    // nadie. **Hoy no pasa**: las tres listas keyean sus filas por identidad, y
-    // una key que cambia remonta en vez de reusar. Se queda igual porque el dia
-    // que una lista deje de keyear, el sintoma seria un juego que hereda la
-    // memoria de otro, y eso no se ve mirando la app.
-    forgetNeuronRevealed(oldWidget.owner);
+    // El `Element` se reuso para otra fila: pasa cuando una lista no keyea sus
+    // filas por identidad y reubica una en el slot de otra. Lo que recordaba ya
+    // no es de esta fila, y sin soltarlo el elemento nuevo heredaria la memoria
+    // del anterior. Si otra copia del dueno viejo sigue montada, su memoria
+    // sigue siendo de alguien: se suelta una copia y no se olvida a ciegas.
+    _release(oldWidget.owner);
+    _retain(widget.owner);
   }
 
   @override
   void dispose() {
-    forgetNeuronRevealed(widget.owner);
+    _release(widget.owner);
     super.dispose();
   }
 
