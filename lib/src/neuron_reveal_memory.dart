@@ -40,7 +40,12 @@ final _liveOwners = <String, int>{};
 void _retain(String owner) =>
     _liveOwners[owner] = (_liveOwners[owner] ?? 0) + 1;
 
-/// Suelta una copia de [owner], y olvida sus claves si era la ultima.
+/// Suelta una copia de [owner], y olvida sus claves si al final del frame no
+/// queda ninguna.
+///
+/// Al final del frame y no en el acto: dos filas sin key que intercambian
+/// duenos sueltan uno antes de que el otro slot lo retome, y olvidar ahi se
+/// llevaria la memoria de un dueno que sigue montado.
 void _release(String owner) {
   final remaining = (_liveOwners[owner] ?? 1) - 1;
   if (remaining > 0) {
@@ -48,7 +53,9 @@ void _release(String owner) {
     return;
   }
   _liveOwners.remove(owner);
-  forgetNeuronRevealed(owner);
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!_liveOwners.containsKey(owner)) forgetNeuronRevealed(owner);
+  });
 }
 
 class _NeuronRevealMemoryState extends State<NeuronRevealMemory> {

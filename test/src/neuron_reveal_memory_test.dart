@@ -119,6 +119,29 @@ void main() {
       expect(neuronAlreadyRevealed(neuronRevealKey('a', 'cover')), isTrue);
     });
 
+    testWidgets('dos filas sin key que intercambian dueños no olvidan a '
+        'ninguno', (tester) async {
+      Widget par(String primero, String segundo) => montar(
+        Column(
+          children: [
+            NeuronRevealMemory(owner: primero, child: const SizedBox()),
+            NeuronRevealMemory(owner: segundo, child: const SizedBox()),
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(par('a', 'b'));
+      markNeuronRevealed(neuronRevealKey('a', 'cover'));
+      markNeuronRevealed(neuronRevealKey('b', 'cover'));
+
+      // El primer slot suelta a `a` antes de que el segundo lo retome: los
+      // dos siguen montados al terminar el frame.
+      await tester.pumpWidget(par('b', 'a'));
+
+      expect(neuronAlreadyRevealed(neuronRevealKey('a', 'cover')), isTrue);
+      expect(neuronAlreadyRevealed(neuronRevealKey('b', 'cover')), isTrue);
+    });
+
     testWidgets('cambiar de dueño con otra copia del viejo montada no olvida '
         'al viejo', (tester) async {
       Widget dos(String segundo) => montar(
