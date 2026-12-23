@@ -64,13 +64,11 @@ class _NeuronRevealMemoryState extends State<NeuronRevealMemory> {
 
     if (oldWidget.owner == widget.owner) return;
 
-    // El `Element` se reuso para otra fila, asi que lo que recordaba ya no es de
-    // nadie. **Hoy no pasa**: las tres listas keyean sus filas por identidad, y
-    // una key que cambia remonta en vez de reusar. Se queda igual porque el dia
-    // que una lista deje de keyear, el sintoma seria un juego que hereda la
-    // memoria de otro, y eso no se ve mirando la app.
-    // Si otra copia del dueno viejo sigue montada, su memoria sigue siendo de
-    // alguien: se suelta una copia y no se olvida a ciegas.
+    // El `Element` se reuso para otra fila: pasa cuando una lista no keyea sus
+    // filas por identidad y reubica una en el slot de otra. Lo que recordaba ya
+    // no es de esta fila, y sin soltarlo el elemento nuevo heredaria la memoria
+    // del anterior. Si otra copia del dueno viejo sigue montada, su memoria
+    // sigue siendo de alguien: se suelta una copia y no se olvida a ciegas.
     _release(oldWidget.owner);
     _retain(widget.owner);
   }
